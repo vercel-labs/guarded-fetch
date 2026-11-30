@@ -490,6 +490,12 @@ preserving `err.code` for your internal logs.
 
 - **Injected `fetch` implementations must be undici-compatible**, or
   connect-time IP pinning silently doesn't apply to them.
+- **Bun is refused.** It swaps the `undici` package for a built-in shim that
+  ignores custom dispatchers, so the pin can't be enforced there. The guarded
+  dispatchers detect that shim and throw instead of sending unpinned
+  requests. The detection is best-effort: another runtime that replaces
+  `undici` differently may not be caught. Pass `dispatcher: null` if you
+  accept running without the pin.
 - **`node:http`-level `localAddress`/`family` hints** set outside this
   package can reintroduce private-network reachability. Don't combine them
   with user-controlled URLs.
