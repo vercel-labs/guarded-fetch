@@ -63,6 +63,26 @@ function createGuardedConnector(
 }
 
 /**
+ * Builds the pinned undici {@link Agent} and refuses to return one the
+ * runtime cannot use.
+ *
+ * Every real undici dispatcher has a `dispatch` method. Runtimes that swap
+ * the `undici` import for their own shim (Bun does) hand back an `Agent`
+ * without one and ignore the `dispatcher` option, so requests would go out
+ * with no connect-time check and no error. Throwing here turns that silent
+ * loss of DNS-rebinding protection into a loud one.
+ */
+function createPinnedAgent(options: GuardedLookupOptions = {}): Agent {
+  const agent = new Agent({ connect: createGuardedConnector(options) });
+  if (typeof (agent as Partial<Agent>).dispatch !== 'function') {
+    throw new Error(
+      'guarded-fetch: this runtime replaces the undici package with a shim that ignores custom dispatchers, so connect-time IP pinning (DNS-rebinding protection) cannot be enforced. Run on Node.js >= 20.19, or pass `dispatcher: null` to opt out of pinning explicitly.',
+    );
+  }
+  return agent;
+}
+
+/**
  * Returns the process-wide shared safe dispatcher, constructing it lazily
  * on first use. Reuses the connection pool across calls for efficiency.
  *
@@ -76,7 +96,7 @@ function createGuardedConnector(
  */
 export function getSharedGuardedDispatcher(): Dispatcher {
   if (!sharedDispatcher) {
-    sharedDispatcher = new Agent({ connect: createGuardedConnector() });
+    sharedDispatcher = createPinnedAgent();
   }
   return sharedDispatcher;
 }
@@ -96,5 +116,5 @@ export function getSharedGuardedDispatcher(): Dispatcher {
 export function createGuardedDispatcher(
   options: GuardedLookupOptions = {},
 ): Agent {
-  return new Agent({ connect: createGuardedConnector(options) });
+  return createPinnedAgent(options);
 }
