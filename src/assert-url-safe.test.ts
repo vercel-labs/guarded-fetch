@@ -268,6 +268,22 @@ describe(assertUrlIsSafeToFetch, () => {
     expect(err.message).toBe(OPAQUE_ERROR_MESSAGE);
     expect(err.cause).toBe(timeoutError);
   });
+
+  it('omits cause on SSRF policy rejections and empty DNS answers', async () => {
+    mockLookup.mockResolvedValueOnce([{ address: '10.0.0.1', family: 4 }]);
+    const privateErr = (await assertUrlIsSafeToFetch(
+      'https://private.example/',
+    ).catch((e: unknown) => e)) as GuardedFetchError;
+    expect(privateErr.code).toBe(GuardedFetchErrorCode.HOSTNAME_UNSAFE);
+    expect(privateErr.cause).toBeUndefined();
+
+    mockLookup.mockResolvedValueOnce([]);
+    const emptyErr = (await assertUrlIsSafeToFetch(
+      'https://empty.example/',
+    ).catch((e: unknown) => e)) as GuardedFetchError;
+    expect(emptyErr.code).toBe(GuardedFetchErrorCode.HOSTNAME_UNSAFE);
+    expect(emptyErr.cause).toBeUndefined();
+  });
 });
 
 // The common thread across these: naive string checks (startsWith, prefix,

@@ -128,6 +128,36 @@ describe(guardedFetch, () => {
     });
   });
 
+  it('preserves preflight DNS cause through redirect hop rejection', async () => {
+    const dnsError = Object.assign(new Error('queryA ETIMEOUT slow.example'), {
+      code: 'ETIMEOUT',
+      syscall: 'queryA',
+      hostname: 'slow.example',
+    });
+    mockLookup
+      .mockResolvedValueOnce([{ address: '93.184.216.34', family: 4 }])
+      .mockRejectedValueOnce(dnsError);
+
+    const fetch = mockFetch().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://slow.example/next' },
+      }),
+    );
+
+    const err = (await guardedFetch('https://example.com', { fetch }).catch(
+      (caught: unknown) => caught,
+    )) as GuardedFetchError;
+
+    expect(err).toBeInstanceOf(GuardedFetchError);
+    expect(err.code).toBe(GuardedFetchErrorCode.REDIRECT_TO_UNSAFE_HOST);
+    expect(err.cause).toBeInstanceOf(GuardedFetchError);
+    const inner = err.cause as GuardedFetchError;
+    expect(inner.code).toBe(GuardedFetchErrorCode.HOSTNAME_UNSAFE);
+    expect(inner.cause).toBe(dnsError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   // A redirect whose Location hides a private target behind userinfo
   // (`https://public@127.0.0.1/...`) must be caught before the next hop fires —
   // the redirect is validated on the real host, and the internal request is
