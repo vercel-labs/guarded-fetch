@@ -230,6 +230,44 @@ describe(assertUrlIsSafeToFetch, () => {
     expect(err.code).toBe(GuardedFetchErrorCode.PROTOCOL_NOT_ALLOWED);
     expect(err.message).toBe(OPAQUE_ERROR_MESSAGE);
   });
+
+  it('preserves resolver error as cause when preflight DNS fails', async () => {
+    const timeoutError = Object.assign(
+      new Error('queryA ETIMEOUT slow.example'),
+      { code: 'ETIMEOUT', syscall: 'queryA', hostname: 'slow.example' },
+    );
+    mockLookup.mockRejectedValueOnce(timeoutError);
+
+    const err = (await assertUrlIsSafeToFetch(
+      'https://slow.example/hook',
+    ).catch((e: unknown) => e)) as GuardedFetchError;
+
+    expect(err).toBeInstanceOf(GuardedFetchError);
+    expect(err.code).toBe(GuardedFetchErrorCode.HOSTNAME_UNSAFE);
+    expect(err.cause).toBe(timeoutError);
+    expect(blockedEvents).toHaveBeenCalledWith({
+      reason: GuardedFetchErrorCode.HOSTNAME_UNSAFE,
+      domain: 'slow.example',
+      subReason: HostnameUnsafeSubReason.DNS_RESOLUTION_FAILED,
+    });
+  });
+
+  it('preserves DNS timeout cause while hiding details in opaque mode', async () => {
+    const timeoutError = Object.assign(
+      new Error('queryA ETIMEOUT slow.example'),
+      { code: 'ETIMEOUT', syscall: 'queryA', hostname: 'slow.example' },
+    );
+    mockLookup.mockRejectedValueOnce(timeoutError);
+
+    const err = (await assertUrlIsSafeToFetch('https://slow.example/hook', {
+      opaqueErrors: true,
+    }).catch((e: unknown) => e)) as GuardedFetchError;
+
+    expect(err).toBeInstanceOf(GuardedFetchError);
+    expect(err.code).toBe(GuardedFetchErrorCode.HOSTNAME_UNSAFE);
+    expect(err.message).toBe(OPAQUE_ERROR_MESSAGE);
+    expect(err.cause).toBe(timeoutError);
+  });
 });
 
 // The common thread across these: naive string checks (startsWith, prefix,
