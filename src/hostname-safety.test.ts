@@ -65,13 +65,32 @@ describe(checkHostnameSafetyForServerSideFetch, () => {
     });
   });
 
-  it('classifies DNS resolution failure', async () => {
-    mockLookup.mockRejectedValueOnce(new Error('ENOTFOUND'));
+  it('classifies DNS resolution failure and preserves the cause', async () => {
+    const dnsError = Object.assign(new Error('queryA ENOTFOUND nx.invalid'), {
+      code: 'ENOTFOUND',
+    });
+    mockLookup.mockRejectedValueOnce(dnsError);
     await expect(
       checkHostnameSafetyForServerSideFetch('nx.invalid'),
     ).resolves.toEqual({
       safe: false,
       subReason: HostnameUnsafeSubReason.DNS_RESOLUTION_FAILED,
+      cause: dnsError,
+    });
+  });
+
+  it('preserves ETIMEOUT cause on DNS timeout', async () => {
+    const timeoutError = Object.assign(
+      new Error('queryA ETIMEOUT slow.invalid'),
+      { code: 'ETIMEOUT' },
+    );
+    mockLookup.mockRejectedValueOnce(timeoutError);
+    await expect(
+      checkHostnameSafetyForServerSideFetch('slow.invalid'),
+    ).resolves.toEqual({
+      safe: false,
+      subReason: HostnameUnsafeSubReason.DNS_RESOLUTION_FAILED,
+      cause: timeoutError,
     });
   });
 

@@ -176,7 +176,11 @@ export async function assertUrlIsSafeToFetch(
     return fail(
       GuardedFetchErrorCode.HOSTNAME_UNSAFE,
       `Refusing to connect to "${hostname}": resolves to a private, loopback, or link-local address.`,
-      { hostname, url: url.toString() },
+      {
+        hostname,
+        url: url.toString(),
+        ...(safety.cause !== undefined ? { cause: safety.cause } : {}),
+      },
       safety.subReason,
     );
   }

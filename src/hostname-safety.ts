@@ -29,7 +29,7 @@ export function parseHostnameForOutboundLookup(raw: string): string {
 
 export type HostnameSafetyResult =
   | { safe: true }
-  | { safe: false; subReason: HostnameUnsafeSubReasonType };
+  | { safe: false; subReason: HostnameUnsafeSubReasonType; cause?: unknown };
 
 /**
  * Checks that need no DNS: reserved names and IP literals. Returns `undefined`
@@ -90,10 +90,11 @@ export async function checkHostnameSafetyForServerSideFetch(
   let addresses: LookupAddress[];
   try {
     addresses = await resolveHost(host);
-  } catch {
+  } catch (cause) {
     return {
       safe: false,
       subReason: HostnameUnsafeSubReason.DNS_RESOLUTION_FAILED,
+      cause,
     };
   }
 
